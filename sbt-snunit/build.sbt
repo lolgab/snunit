@@ -31,7 +31,7 @@ Compile / unmanagedSourceDirectories += {
   baseDirectory.value / "src" / "main" / (if (scalaBinaryVersion.value == "2.12") "scala-sbt-1.0" else "scala-sbt-2.0")
 }
 
-addSbtPlugin("org.scala-native" % "sbt-scala-native" % "0.5.12")
+addSbtPlugin("org.scala-native" % "sbt-scala-native" % "0.5.13")
 
 scriptedLaunchOpts ++= Seq("-Xmx1024M", s"-Dplugin.version=${version.value}")
 scriptedBufferLog := false
