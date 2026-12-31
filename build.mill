@@ -322,9 +322,19 @@ object integration extends ScalaModule {
     object `multiple-handlers` extends Common.Native {
       def moduleDeps = Seq(snunit)
     }
-    object `gc-background-thread` extends Common.Native {
+    /** The GC waits for the other threads to stop for `SCALANATIVE_GC_SYNC_TIMEOUT_MS` (60 seconds by default) and then
+      * aborts the process: a shorter timeout makes the tests of a thread that the GC can't stop quick.
+      */
+    trait GcTest extends Common.Native {
       def moduleDeps = Seq(snunit)
+      override def baseTestConfig(binary: os.Path) = {
+        val config = super.baseTestConfig(binary)
+        config("applications")("app")("environment") = ujson.Obj("SCALANATIVE_GC_SYNC_TIMEOUT_MS" -> "3000")
+        config
+      }
     }
+    object `gc-background-thread` extends GcTest
+    object `gc-unit-run` extends GcTest
     object `undertow-helloworld` extends CrossPlatform {
       object native extends CrossPlatformScalaModule with Common.Native {
         def moduleDeps = Seq(`snunit-undertow`)
