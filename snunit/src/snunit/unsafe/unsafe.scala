@@ -120,14 +120,18 @@ export externs.*
 
 /*
  * Scala Native only tells the GC that a thread is in foreign code around the calls of the `@blocking` externs: a thread
- * that waits in any other extern stalls the GC of every other thread, which aborts after 60 seconds. So the externs
- * that can wait for the router (they wait for the acknowledgment of the shared memory, or send) are `@blocking`.
+ * that waits in any other extern stalls the GC of every other thread, which aborts after 60 seconds
+ * (`FATAL: Timeout after 60.0s waiting for 1 thread(s)`). So the externs that can wait are `@blocking`:
+ * `nxt_unit_run` and `nxt_unit_run_once` wait for the next message, the ones that allocate a buffer can wait for the
+ * acknowledgment of the shared memory (`nxt_unit_response_init` allocates the headers and the content), and the ones
+ * that send can wait for the blocking socket of the router.
  *
- * Scala Native doesn't make the thread `Managed` again when foreign code calls a Scala callback, so an extern that
- * calls the callbacks of unit must not be `@blocking`: the callbacks would run `Unmanaged` and allocate while the GC
- * runs. That is why `nxt_unit_init`, `nxt_unit_process_port_msg`, `nxt_unit_done` and `nxt_unit_request_done` (that
- * call them) are not, and why `nxt_unit_run` and `nxt_unit_run_once`, that wait for a message and call the request
- * handler, shouldn't be used by a program with more threads: they wait `Managed`. See [[snunit.SyncServerImpl]].
+ * Every `@blocking` call switches the state of the thread twice, so the externs that don't wait aren't:
+ * `nxt_unit_process_port_msg` reads ports that are non-blocking (see [[snunit.SyncServerImpl]]), `nxt_unit_init` and
+ * `nxt_unit_done` only send a message at startup and release memory, and the others only read or fill memory.
+ *
+ * Since Scala Native 0.5.13 the callbacks that libunit calls (the request handler...) switch the thread to `Managed`
+ * when they start and back when they return, so they run as managed code inside a `@blocking` extern too.
  */
 @link("unit")
 @extern
@@ -149,9 +153,9 @@ object externs {
    *
    * The normally function returns when QUIT message received from Unit.
    */
-  def nxt_unit_run(ctx: nxt_unit_ctx_t_*): CInt = extern
+  @blocking def nxt_unit_run(ctx: nxt_unit_ctx_t_*): CInt = extern
 
-  def nxt_unit_run_once(ctx: nxt_unit_ctx_t_*): CInt = extern
+  @blocking def nxt_unit_run_once(ctx: nxt_unit_ctx_t_*): CInt = extern
 
   def nxt_unit_process_port_msg(ctx: nxt_unit_ctx_t_*, port: nxt_unit_port_t_*): CInt = extern
 
@@ -162,7 +166,7 @@ object externs {
    * The structure may be accessed directly via req->response pointer or
    * filled step-by-step using functions add_field and add_content.
    */
-  def nxt_unit_response_init(
+  @blocking def nxt_unit_response_init(
       req: nxt_unit_request_info_t_*,
       status: CShort,
       max_fields_count: CInt,
@@ -198,7 +202,7 @@ object externs {
 
   def nxt_unit_request_read(req: nxt_unit_request_info_t_*, dst: CVoidPtr, size: CSize): CSSize = extern
 
-  def nxt_unit_request_done(req: nxt_unit_request_info_t_*, rc: CInt): Unit = extern
+  @blocking def nxt_unit_request_done(req: nxt_unit_request_info_t_*, rc: CInt): Unit = extern
 
   def nxt_unit_websocket_read(ws: nxt_unit_websocket_frame_t_*, dest: CVoidPtr, size: CSize): CSSize = extern
 

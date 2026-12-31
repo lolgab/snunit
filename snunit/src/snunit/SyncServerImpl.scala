@@ -12,13 +12,12 @@ import scala.scalanative.unsigned.*
 
 /** Runs the event loop of libunit, instead of `nxt_unit_run`.
   *
-  * `nxt_unit_run` waits for the next message and calls the request handler in the same call. Scala Native doesn't
-  * switch the thread back to `Managed` when foreign code calls a Scala callback, so if it was `@blocking` (`Unmanaged`)
-  * the handler would run in that state, and if it wasn't, the thread would wait `Managed` and the GC of the other
-  * threads would stall until it aborts after 60 seconds.
+  * `nxt_unit_run` reads every port as soon as a message arrives, so it can't stop taking requests from the shared port
+  * at the concurrency limit (see [[ConcurrencyLimit]]).
   *
-  * Like an application with its own event loop, this waits for the ports of libunit with `poll` (`@blocking`) and then
-  * reads them with `nxt_unit_process_port_msg`, that doesn't wait: the callbacks are called from `Managed` code.
+  * Like an application with its own event loop, this waits for the ports of libunit with `poll` (`@blocking`, so the GC
+  * of the other threads doesn't wait for this one) and then reads them with `nxt_unit_process_port_msg`, that doesn't
+  * wait.
   */
 class SyncServerImpl private[snunit] (private val ctx: nxt_unit_ctx_t_*) extends SyncServer {
   def listen(): Unit = {
